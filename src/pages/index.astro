@@ -15,6 +15,7 @@ import { getCollection } from "astro:content";
 const projects = await getCollection("projects");
 const yanesuProject = projects.find((p) => p.id === "yanesu-shisutemu");
 const tallerProject = projects.find((p) => p.id === "taller-admin");
+const bsodivisasProject = projects.find((p) => p.id === "bsodivisas");
 ---
 
 <Layout>
@@ -54,6 +55,13 @@ const tallerProject = projects.find((p) => p.id === "taller-admin");
     {
       tallerProject && (
         <ProjectSecondaryCard project={tallerProject} />
+      )
+    }
+
+    <!-- Proyecto Complementario (Edge & PWA) -->
+    {
+      bsodivisasProject && (
+        <ProjectSecondaryCard project={bsodivisasProject} index={3} />
       )
     }
 

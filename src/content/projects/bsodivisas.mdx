@@ -1,0 +1,130 @@
+---
+title: "BsoDivisas"
+tagline: "Comparador de tasas cambiarias (BCV vs. Paralelo) como PWA offline-first con Edge API en Cloudflare Workers y caché distribuido en KV."
+category: "Edge API & PWA"
+clientOrContext: "Herramienta Financiera Pública (Comparador Cambiario + Calculadora Offline)"
+timeframe: "Nov 2026 – Presente"
+productionStatus: "Producción Activa"
+role: "Full-Stack & Edge Systems Architect"
+slug: "bsodivisas"
+order: 3
+featured: false
+
+links:
+  demo: "https://bsodivisas.pages.dev"
+  repo: "https://github.com/Jesus-1205/bsodivisas"
+
+heroMetrics:
+  - label: "Auditoría Lighthouse"
+    value: "100 / 100 / 100 / 100"
+    detail: "Performance, Accessibility, Best Practices y SEO (FCP/LCP 0.3s, TBT 0ms, CLS 0.004)"
+  - label: "Suite Vitest (Web + Worker)"
+    value: "126 Tests"
+    detail: "64 tests de frontend (React Testing Library) + 62 tests unitarios/integración del Worker"
+  - label: "Caché Edge Distribuido"
+    value: "Cloudflare KV"
+    detail: "Snapshots con TTL diferenciados para tasas oficiales (BCV) y paralelo sin scraping"
+  - label: "Disponibilidad Offline"
+    value: "PWA + Workbox"
+    detail: "Precache en Cache Storage y persistencia local en localStorage para la calculadora"
+
+stack:
+  frontend:
+    - "React"
+    - "TypeScript"
+    - "Vite (vite-plugin-pwa)"
+    - "Workbox"
+  backend:
+    - "Cloudflare Workers"
+    - "TypeScript"
+  database:
+    - "Cloudflare KV"
+    - "localStorage"
+  devops:
+    - "Cloudflare Pages"
+    - "Vitest"
+
+architecture:
+  pattern: "Frontend PWA desacoplado en Cloudflare Pages + Edge API Stateless en Cloudflare Workers"
+  databaseSchema: "Snapshot JSON inmutable en Cloudflare KV con timestamps fetchedAt y estado fresh/stale/unavailable"
+  migrationsTool: "Wrangler CLI + KV Namespace Bindings"
+
+methodologies:
+  sddScope: "Diseño de agregación sin scraping, resiliencia ante fallos de KV y optimización Lighthouse 100%"
+  testingFrameworks:
+    - "Vitest"
+    - "React Testing Library"
+  testCount:
+    backend: 62
+    frontend: 64
+    total: 126
+
+mediaArtifacts:
+  screenshots:
+    - src: "../../assets/projects/bsodivisas/comparador-desktop.png"
+      caption: "Vista principal del comparador BCV vs. Paralelo con veredicto de ahorro en tiempo real"
+    - src: "../../assets/projects/bsodivisas/calculadora-drawer.png"
+      caption: "Drawer lateral de calculadora rápida con soporte offline y tasas referenciales"
+---
+
+## 1. Contexto & Arquitectura Edge
+
+BsoDivisas resuelve una necesidad cotidiana en economías bimoneda: decidir en segundos si conviene pagar en bolívares a tasa oficial (BCV) o en divisas/USDT, sin depender de hojas de cálculo ni sitios saturados de publicidad.
+
+### Comparador Dual & Calculadora Offline
+
+La vista principal prioriza el **comparador BCV vs. Paralelo** con cálculo instantáneo del diferencial y un veredicto claro de ahorro. Como herramienta secundaria, integra un *drawer* deslizable de calculadora rápida (lateral en desktop, inferior en mobile) respaldado por `vite-plugin-pwa`, **Workbox** (precache en Cache Storage) y persistencia en `localStorage` para operar sin conexión.
+
+![Vista principal del comparador BsoDivisas mostrando tasas BCV vs Paralelo y veredicto de ahorro](../../assets/projects/bsodivisas/comparador-desktop.png)
+
+### Topología Desacoplada (Pages + Worker + KV)
+
+El frontend estático se sirve desde **Cloudflare Pages** (`bsodivisas.pages.dev`) y consume una Edge API dedicada en **Cloudflare Workers** (`bsodivisas.jb1602.workers.dev/api/rates`), respaldada por **Cloudflare KV** como capa de caché distribuido.
+
+![Drawer lateral de calculadora rápida en BsoDivisas con conversión en tiempo real](../../assets/projects/bsodivisas/calculadora-drawer.png)
+
+## 2. Resiliencia sin Scraping & Caché Distribuido
+
+### Descarte de Scraping Directo a BCV
+
+En las pruebas iniciales se descartó el *scraping* directo contra `bcv.org.ve` desde el Worker tras validar errores de cadena TLS (`UNABLE_TO_VERIFY_LEAF_SIGNATURE`) y bloqueos por IP de datacenter en la red edge.
+
+### Agregación CriptoYa + DolarApi con Cloudflare KV
+
+Para garantizar disponibilidad sin *scraping*, el Worker implementa una arquitectura de agregación con **DolarApi** como fuente única para la tasa oficial (USD/EUR BCV), **CriptoYa** como fuente primaria para el paralelo y **DolarApi** como *fallback* automático si CriptoYa falla. Cada snapshot se persiste en **Cloudflare KV** con ventanas de refresco (`refreshMs`) y expiración (`staleMs`) diferenciadas, degradando a estado `stale` si un proveedor falla temporalmente sin tumbar la respuesta `200`.
+
+<CodeWindow title="worker/src/services/rates.ts — Evaluación de frescura y snapshot en KV" lang="typescript">
+```typescript
+function isDue(rate: StoredRate, nowMs: number, refreshMs: number): boolean {
+  if (!rate.fetchedAt) return true;
+  const fetchedMs = Date.parse(rate.fetchedAt);
+  return !Number.isFinite(fetchedMs) || nowMs - fetchedMs >= refreshMs;
+}
+
+function toRateQuote(rate: StoredRate, nowMs: number, kind: RateKind): RateQuote {
+  const staleMs = kind === "official" ? OFFICIAL_STALE_MS : PARALLEL_STALE_MS;
+  const fetchedMs = rate.fetchedAt ? Date.parse(rate.fetchedAt) : Number.NaN;
+  const status =
+    rate.ask === null
+      ? "unavailable"
+      : !Number.isFinite(fetchedMs) || nowMs - fetchedMs > staleMs
+        ? "stale"
+        : "fresh";
+  return { ...rate, status };
+}
+```
+</CodeWindow>
+
+## 3. Optimización, Accesibilidad & SEO
+
+### Auditoría Lighthouse & Contraste WCAG
+
+La auditoría en Lighthouse alcanzó **100 / 100 / 100 / 100** en Performance, Accessibility, Best Practices y SEO (`FCP` `0.3 s`, `LCP` `0.3 s`, `TBT` `0 ms`, `CLS` `0.004`). Durante el ajuste de accesibilidad se elevó el contraste del token `--text-dim` de `#71717a` a `#8a8a8a` sobre fondo `#09090b` para cumplir con WCAG AA.
+
+### Higiene de Indexación & Caché de Dominios
+
+Se añadieron `<meta name="description">`, `robots.txt`, cabecera `x-robots-tag: noindex` en entornos de *preview* y se corrigieron errores `404` residuales de invalidación de caché tras desacoplar los dominios de Pages y Worker.
+
+## 4. Validación & Métricas de Producción
+
+El proyecto cuenta con **126 tests automatizados** ejecutados con Vitest: **64 tests** en frontend (`web/test/`) cubriendo lógica de comparación, vigencia, calculadora, almacenamiento y componentes React; y **62 tests** en el Worker (`worker/test/`) validando parsers de DolarApi/CriptoYa, snapshots en KV y resiliencia ante fallos de escritura.
