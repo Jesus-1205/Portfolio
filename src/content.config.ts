@@ -49,6 +49,7 @@ const projectCollection = defineCollection({
         links: z
             .object({
                 repo: z.url().optional(),
+                demo: z.url().optional(),
             })
             .optional(),
         mediaArtifacts: z.object({
